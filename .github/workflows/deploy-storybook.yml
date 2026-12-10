@@ -17,18 +17,16 @@ on:
         default: "26"
         required: false
 
+# Bygg og deploy er egne jobber slik at «Re-run failed jobs» kun kjører deploy på nytt.
+# Med én jobb lastes en ny github-pages-artefakt opp ved re-run, og deploy-pages feiler på duplikater.
 jobs:
-  deploy-storybook:
-    name: Deploy storybook ${{ inputs.package-manager }}
+  build-storybook:
+    name: Bygg storybook ${{ inputs.package-manager }}
     permissions:
       contents: read    # checkout
       packages: read    # lese @navikt-pakker fra GitHub Packages
-      pages: write      # deploy til GitHub Pages
-      id-token: write   # OIDC for deploy-pages
+      pages: read       # configure-pages
     runs-on: "ubuntu-latest"
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
         with:
@@ -83,12 +81,23 @@ jobs:
         with:
           path: ./.storybook-static-build
 
-      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # ratchet:actions/deploy-pages@v5.0.1
-        id: deployment
-
       - name: Lagre turbo cache
         if: always() && inputs.cache == 'turbo' && steps.hent-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/save@v6.1.0
         with:
           key: ${{ steps.hent-cache.outputs.cache-primary-key }}
           path: .turbo
+
+  deploy-storybook:
+    name: Deploy storybook ${{ inputs.package-manager }}
+    needs: build-storybook
+    permissions:
+      pages: write      # deploy til GitHub Pages
+      id-token: write   # OIDC for deploy-pages
+    runs-on: "ubuntu-latest"
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # ratchet:actions/deploy-pages@v5.0.1
+        id: deployment
